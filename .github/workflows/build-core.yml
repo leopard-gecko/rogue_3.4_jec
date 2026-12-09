@@ -285,22 +285,13 @@ jobs:
           test ! -e rogue.scr
           test ! -e rogue34.save
 
-      - name: Upload Windows distribution ZIP
+      # upload-artifact@v7 with archive:false uses the actual filename as
+      # the artifact name, ignoring 'name'.  One raw ZIP serves both CI
+      # downloads and GitHub Releases, avoiding 409 conflicts and double ZIPs.
+      - name: Upload Windows ZIP for CI and Release
         uses: actions/upload-artifact@v7
         with:
-          name: rogue34-windows-ucrt64
-          path: src/rogue34_jec_windows.zip
-          archive: false
-          if-no-files-found: error
-          retention-days: 14
-
-      # The second artifact is the original file, not a ZIP wrapping a ZIP.
-      # It is uploaded only for a tag push or the Prepare release workflow.
-      - name: Upload original Windows ZIP for Release
-        if: (github.event_name == 'push' && github.ref_type == 'tag') || inputs.release_number != ''
-        uses: actions/upload-artifact@v7
-        with:
-          name: release-windows-zip
+          name: rogue34_jec_windows.zip
           path: src/rogue34_jec_windows.zip
           archive: false
           if-no-files-found: error
@@ -357,10 +348,11 @@ jobs:
           done
           sha256sum "$file"
 
+      # Direct uploads also use the actual filename as the artifact name.
       - name: Upload original source tarball
         uses: actions/upload-artifact@v7
         with:
-          name: release-source-tarball
+          name: rogue_3.4_jec-src.tar.gz
           path: rogue_3.4_jec-src.tar.gz
           archive: false
           if-no-files-found: error

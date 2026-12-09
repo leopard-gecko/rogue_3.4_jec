@@ -36,13 +36,13 @@ jobs:
       - name: Download original source tarball
         uses: actions/download-artifact@v7
         with:
-          name: release-source-tarball
+          name: rogue_3.4_jec-src.tar.gz
           path: release/source
 
       - name: Download original Windows ZIP
         uses: actions/download-artifact@v7
         with:
-          name: release-windows-zip
+          name: rogue34_jec_windows.zip
           path: release/windows
 
       - name: Verify exact release assets

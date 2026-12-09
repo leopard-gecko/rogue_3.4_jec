@@ -119,13 +119,13 @@ jobs:
       - name: Download exact source distribution built this run
         uses: actions/download-artifact@v7
         with:
-          name: release-source-tarball
+          name: rogue_3.4_jec-src.tar.gz
           path: release/source
 
       - name: Download original Windows ZIP built this run
         uses: actions/download-artifact@v7
         with:
-          name: release-windows-zip
+          name: rogue34_jec_windows.zip
           path: release/windows
 
       - name: Validate exact release assets
