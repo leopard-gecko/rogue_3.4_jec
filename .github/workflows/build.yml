@@ -65,7 +65,7 @@ jobs:
           fi
           source_file="${sources[0]}"
           windows_file="${windows[0]}"
-          [[ "$(basename "$source_file")" == "rogue_3.4_jec-${number}.tar.gz" ]] || exit 1
+          [[ "$(basename "$source_file")" == "rogue_3.4_jec-src.tar.gz" ]] || exit 1
           [[ "$(basename "$windows_file")" == 'rogue34_jec_windows.zip' ]] || exit 1
           tar -tzf "$source_file" > /dev/null
           unzip -tq "$windows_file" > /dev/null

@@ -1,6 +1,6 @@
 # Rogue 3.4 JEC — macOS / Linux / Windows 移植版
 
-**Rogue 3.4 JEC 003**
+**Rogue 3.4 JEC**
 
 本プロジェクトは、1981年のBerkeley版Rogue 3.4を復元したソースコードを、現代のC11コンパイラと端末環境で動作するように移植したものです。
 
@@ -205,6 +205,9 @@ Windows版は従来どおり `make dist.win` で配布ZIPを作成します。
 ビルドに不要なため、本移植版の配布から除外しています。
 
 GitHub ActionsではmacOS/Linux/WindowsのビルドとWindows配布ZIPを検証します。
+ソースの配布名は `rogue_3.4_jec-src.tar.gz`、Windows配布名は
+`rogue34_jec_windows.zip` に固定されています。ゲーム本体のバージョンは
+`3.4jec` とし、配布番号はGitHubタグ `vNNN` とHomebrew Formulaで管理します。
 `vNNN` タグのpushではソースtar.gzとWindows配布ZIPを生成して、下書きReleaseを作成します。
 また、GitHubの **Actions → Prepare release → Run workflow** から新しいタグ名
 （例：`v004`）を入力すれば、ビルドと検証の成功後にタグと下書きReleaseを作成できます。

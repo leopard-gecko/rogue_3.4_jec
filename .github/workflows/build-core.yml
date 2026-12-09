@@ -333,12 +333,24 @@ jobs:
             }
             release_number="${GITHUB_REF_NAME#v}"
           fi
-          bash scripts/make-dist-src.sh "$release_number"
-          file="rogue_3.4_jec-${release_number}.tar.gz"
+          grep -Fxq 'char *release = "3.4jec";' src/vers.c || {
+            echo 'src/vers.c must declare the fixed game version 3.4jec.' >&2
+            exit 1
+          }
+          bash scripts/make-dist-src.sh
+          file="rogue_3.4_jec-src.tar.gz"
           test -s "$file"
           contents=$(tar -tzf "$file")
-          for item in             .github/workflows/build.yml             .github/workflows/build-core.yml             .github/workflows/prepare-release.yml             scripts/make-dist-src.sh             scripts/generate-homebrew-formulas.py             homebrew/templates/rogue34.rb.in             src/Makefile             src/Makefile.win; do
-            grep -Fqx "rogue_3.4_jec-${release_number}/$item" <<< "$contents" || {
+          for item in \
+            .github/workflows/build.yml \
+            .github/workflows/build-core.yml \
+            .github/workflows/prepare-release.yml \
+            scripts/make-dist-src.sh \
+            scripts/generate-homebrew-formulas.py \
+            homebrew/templates/rogue34.rb.in \
+            src/Makefile \
+            src/Makefile.win; do
+            grep -Fqx "rogue_3.4_jec/$item" <<< "$contents" || {
               echo "Source archive is missing $item." >&2
               exit 1
             }
@@ -349,7 +361,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: release-source-tarball
-          path: rogue_3.4_jec-*.tar.gz
+          path: rogue_3.4_jec-src.tar.gz
           archive: false
           if-no-files-found: error
           retention-days: 14

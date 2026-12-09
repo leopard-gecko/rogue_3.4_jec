@@ -1,6 +1,6 @@
 # Rogue 3.4 JEC — macOS / Linux / Windows port
 
-**Rogue 3.4 JEC 003**
+**Rogue 3.4 JEC**
 
 This project adapts the reconstructed 1981 Berkeley Rogue 3.4 source for
 modern C11 compilers and terminal-based systems.
@@ -200,6 +200,9 @@ The original archive's unused `:ctfix` editor script is omitted from this
 port distribution; it is not part of the build.
 
 GitHub Actions builds macOS/Linux/Windows versions and validates the Windows ZIP.
+Release source and Windows archives use fixed filenames: `rogue_3.4_jec-src.tar.gz`
+and `rogue34_jec_windows.zip`. The game reports version `3.4jec`; only
+GitHub tags (`vNNN`) and Homebrew Formulas carry distribution numbers.
 Tags `vNNN` build a source tar.gz and Windows ZIP and create a draft GitHub Release.
 The **Actions → Prepare release → Run workflow** screen can instead prepare a
 new tag and draft Release from the selected commit; enter the new `vNNN` tag.

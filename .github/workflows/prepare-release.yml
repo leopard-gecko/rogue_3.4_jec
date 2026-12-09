@@ -81,15 +81,13 @@ jobs:
           ref: ${{ steps.check.outputs.target_sha }}
           persist-credentials: false
 
-      - name: Verify distribution number before building
-        env:
-          NUMBER: ${{ steps.check.outputs.release_number }}
+      - name: Verify the fixed game version before building
         run: |
           set -euo pipefail
-          grep -Fxq "**Rogue 3.4 JEC $NUMBER**" README.md
-          grep -Fxq "**Rogue 3.4 JEC $NUMBER**" README_ja.md
-          grep -Fxq "配布番号：$NUMBER" src/windows/binary/README_ja.txt
-          grep -Fxq "Distribution number: $NUMBER" src/windows/binary/README_en.txt
+          grep -Fxq 'char *release = "3.4jec";' src/vers.c || {
+            echo 'src/vers.c must declare the fixed game version 3.4jec.' >&2
+            exit 1
+          }
 
   build:
     needs: [check]
@@ -132,8 +130,6 @@ jobs:
 
       - name: Validate exact release assets
         id: assets
-        env:
-          NUMBER: ${{ needs.check.outputs.release_number }}
         run: |
           set -euo pipefail
           shopt -s nullglob
@@ -145,11 +141,18 @@ jobs:
           fi
           source_file="${sources[0]}"
           windows_file="${windows[0]}"
-          [[ "$(basename "$source_file")" == "rogue_3.4_jec-${NUMBER}.tar.gz" ]] || exit 1
+          [[ "$(basename "$source_file")" == "rogue_3.4_jec-src.tar.gz" ]] || exit 1
           [[ "$(basename "$windows_file")" == 'rogue34_jec_windows.zip' ]] || exit 1
           contents=$(tar -tzf "$source_file")
-          for item in             .github/workflows/build.yml             .github/workflows/build-core.yml             .github/workflows/prepare-release.yml             scripts/make-dist-src.sh             scripts/generate-homebrew-formulas.py             homebrew/templates/rogue34.rb.in             src/Makefile.win; do
-            grep -Fxq "rogue_3.4_jec-${NUMBER}/$item" <<< "$contents" || {
+          for item in \
+            .github/workflows/build.yml \
+            .github/workflows/build-core.yml \
+            .github/workflows/prepare-release.yml \
+            scripts/make-dist-src.sh \
+            scripts/generate-homebrew-formulas.py \
+            homebrew/templates/rogue34.rb.in \
+            src/Makefile.win; do
+            grep -Fxq "rogue_3.4_jec/$item" <<< "$contents" || {
               echo "Source archive is missing $item." >&2
               exit 1
             }

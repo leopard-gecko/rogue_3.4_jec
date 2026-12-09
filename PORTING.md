@@ -1,8 +1,12 @@
 # Rogue 3.4 JEC — 移植・保守ノート
 
-配布番号：003（原典のゲームバージョンは3.4のまま維持）
-
 この文書は、macOS / Linux への移植記録と、日本語化・追加修正の段階別記録を整理した**現行仕様の技術資料**です。一般的なビルド・起動・操作は [README_ja.md](README_ja.md) または [README.md](README.md) を参照してください。前半は現在同梱しているソースの仕様、後半の `Windows port, stage N` 節は各移植段階の作業履歴です。
+
+## バージョン・配布番号の管理
+
+ゲーム本体の固定バージョンは `src/vers.c` の `3.4jec` とし、原典由来の `version[]`（Berkeleyの日付と識別情報）は変更しません。`v` コマンドには `3.4jec` が表示されます。配布番号はゲーム内・README・Windowsバイナリ案内書に埋め込まず、GitHub Release の `vNNN` タグと Homebrew Formula の `3.4.NNN` で管理します。
+
+ソース配布は常に `rogue_3.4_jec-src.tar.gz`（展開先 `rogue_3.4_jec/`）、Windows配布は `rogue34_jec_windows.zip` の固定名とします。`Prepare release` とタグpushは、試験済みコミットから配布物を生成します。過去のタグとそれに付属する配布物は変更しません。
 
 ## 1. 基準と方針
 
@@ -121,7 +125,7 @@ make PROGRAM=rogue34 clean
 - `w` は「武器を%sに持ちかえた。」（簡潔表示は「%sに持ちかえた。」）を使いますが、**所持品番号は追加しません**。英語は原典の `You are now wielding %s`／`Wielding %s` を維持します。
 - `T` で着用中のよろいがないときは原典の未完英文 `You aren't wearing any` を `You aren't wearing any armor` と修正し、`terse` では `Not wearing armor` にします。
 - 罠発見は「とらばさみのわな」などを3.6と統一し、英語の `posion dart trap` という原典由来の誤記のみ `poison dart trap` に訂正しました。
-- `v` は日英ともに `Rogue version 3.4. (mctesq was here)` を表示します。原典の英語ステータスは強さ `18/7` の後の桁合わせも維持します。3.4には空腹状態の常時ステータス欄はなく、上部メッセージで警告します。
+- `v` は日英ともに `Rogue version 3.4jec. (mctesq was here)` を表示します（原典の `vers.c` の日付・識別文字列は保持し、JEC版として `release` のみ `3.4jec` とします）。原典の英語ステータスは強さ `18/7` の後の桁合わせも維持します。3.4には空腹状態の常時ステータス欄はなく、上部メッセージで警告します。
 - 3.4の英語で操作別に異なる呪いのメッセージは維持します。英語の通常表示は原典に近づけていますが、セーブの安全対策、墓標年号、異常系の案内など必要な変更は維持します。
 
 ### 文字幅と巻き物
