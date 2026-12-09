@@ -1,5 +1,3 @@
-# Build-only workflow. Development-stage regression scripts are not part of
-# the source distribution; the normal Makefile is the verification target.
 name: Build Rogue 3.4
 
 on:
@@ -12,272 +10,125 @@ permissions:
 
 jobs:
   build:
-    name: ${{ matrix.target }}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - target: macos-arm64
-            runner: macos-15
-          - target: macos-x86_64
-            runner: macos-15-intel
-          - target: linux-x86_64
-            runner: ubuntu-24.04
-          - target: linux-arm64
-            runner: ubuntu-24.04-arm
+    uses: ./.github/workflows/build-core.yml
+    permissions:
+      contents: read
 
+  release:
+    name: Create draft Release from tag
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: rogue34-release-${{ github.ref_name }}
+      cancel-in-progress: false
+    env:
+      GH_REPO: ${{ github.repository }}
     steps:
-      - name: Check out source
+      - name: Check out the tagged source for the Formula template
         uses: actions/checkout@v7
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
 
-      - name: Install Linux development libraries
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential libncurses-dev libcrypt-dev
+      - name: Download original source tarball
+        uses: actions/download-artifact@v7
+        with:
+          name: release-source-tarball
+          path: release/source
 
-      - name: Build
-        working-directory: src
-        run: |
-          make clean
-          make
+      - name: Download original Windows ZIP
+        uses: actions/download-artifact@v7
+        with:
+          name: release-windows-zip
+          path: release/windows
 
-      - name: Verify install/uninstall and manual pages
-        working-directory: src
+      - name: Verify exact release assets
+        id: assets
+        env:
+          TAG: ${{ github.ref_name }}
         run: |
-          stage="$RUNNER_TEMP/rogue34-install-check"
-          mkdir -p "$stage"
-          make install DESTDIR="$stage"
-          test -x "$stage/usr/local/bin/rogue34"
-          test -s "$stage/usr/local/share/man/man6/rogue34.6"
-          test -s "$stage/usr/local/share/man/cat6/rogue34.0"
-          for lang in ja en; do
-            for ext in txt html md; do
-              test -s "$stage/usr/local/share/doc/rogue34/rogue_${lang}.${ext}"
-            done
-          done
-          test -s "$stage/usr/local/share/doc/rogue34/LICENSE"
-          make uninstall DESTDIR="$stage"
-          test ! -e "$stage/usr/local/bin/rogue34"
-          test ! -e "$stage/usr/local/share/man/man6/rogue34.6"
-          test ! -e "$stage/usr/local/share/man/cat6/rogue34.0"
-          # Explicit names and absolute data directories are supported.
-          make install PROGRAM=rogue34qa FILEDIR=/var/lib/rogue34qa DESTDIR="$stage"
-          test -x "$stage/usr/local/bin/rogue34qa"
-          test -d "$stage/var/lib/rogue34qa"
-          printf 'saved data\n' > "$stage/var/lib/rogue34qa/rogue34qa.save"
-          make uninstall PROGRAM=rogue34qa DESTDIR="$stage"
-          test ! -e "$stage/usr/local/bin/rogue34qa"
-          test -f "$stage/var/lib/rogue34qa/rogue34qa.save"
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]{3}$ ]] || {
+            echo 'Release tag must be v followed by exactly three digits.' >&2
+            exit 1
+          }
+          number="${TAG#v}"
+          shopt -s nullglob
+          sources=(release/source/*.tar.gz)
+          windows=(release/windows/*.zip)
+          if (( ${#sources[@]} != 1 || ${#windows[@]} != 1 )); then
+            echo 'Expected exactly one source tar.gz and one original Windows ZIP.' >&2
+            exit 1
+          fi
+          source_file="${sources[0]}"
+          windows_file="${windows[0]}"
+          [[ "$(basename "$source_file")" == "rogue_3.4_jec-${number}.tar.gz" ]] || exit 1
+          [[ "$(basename "$windows_file")" == 'rogue34_jec_windows.zip' ]] || exit 1
+          tar -tzf "$source_file" > /dev/null
+          unzip -tq "$windows_file" > /dev/null
+          unzip -Z -1 "$windows_file" | grep -Fx 'Rogue 3.4/rogue34.exe' > /dev/null
+          echo "source_file=$source_file" >> "$GITHUB_OUTPUT"
+          echo "windows_file=$windows_file" >> "$GITHUB_OUTPUT"
+          echo "release_number=$number" >> "$GITHUB_OUTPUT"
 
-      - name: Package executable and documentation
+      - name: Generate and validate Homebrew Formula
+        env:
+          TAG: ${{ github.ref_name }}
+          SOURCE_FILE: ${{ steps.assets.outputs.source_file }}
         run: |
-          mkdir -p dist
-          cp src/rogue dist/rogue
-          cp README.md LICENSE dist/
-          tar -czf "rogue34-${{ matrix.target }}.tar.gz" -C dist .
+          set -euo pipefail
+          python3 scripts/generate-homebrew-formulas.py \
+            --tag "$TAG" --source "$SOURCE_FILE" --output-dir homebrew-formulas
+          ruby -c homebrew-formulas/rogue34.rb
 
-      - name: Upload build artifact
+      - name: Create draft Release if none exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          SOURCE_FILE: ${{ steps.assets.outputs.source_file }}
+          WINDOWS_FILE: ${{ steps.assets.outputs.windows_file }}
+          RELEASE_NUMBER: ${{ steps.assets.outputs.release_number }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "Release $TAG already exists; leaving it untouched."
+            exit 0
+          fi
+          gh release create "$TAG" "$SOURCE_FILE" "$WINDOWS_FILE" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+            --title "Rogue 3.4 JEC $RELEASE_NUMBER" \
+            --notes "Rogue 3.4 JEC $RELEASE_NUMBER source and Windows distribution."
+
+      - name: Upload Homebrew Formula as Actions artifact
         uses: actions/upload-artifact@v7
         with:
-          path: rogue34-${{ matrix.target }}.tar.gz
-          archive: false
+          name: homebrew-formula-${{ github.ref_name }}
+          path: homebrew-formulas/
           if-no-files-found: error
           retention-days: 14
 
-  windows:
-    # Verify configurations, score access, packaged executables and imports.
-    # Interactive Windows Terminal/Console Host checks remain a field test.
-    name: windows-ucrt64
-    runs-on: windows-2025
-    timeout-minutes: 30
-    defaults:
-      run:
-        shell: msys2 {0}
-    steps:
-      - name: Configure Git line endings
-        shell: pwsh
-        run: git config --global core.autocrlf input
-
-      - name: Check out source
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Install MSYS2 UCRT64 build environment
-        uses: msys2/setup-msys2@v2
-        with:
-          msystem: UCRT64
-          update: true
-          install: >-
-            make
-            mingw-w64-ucrt-x86_64-gcc
-            mingw-w64-ucrt-x86_64-binutils
-            mingw-w64-ucrt-x86_64-pdcurses
-            diffutils
-            zip
-            unzip
-
-      - name: Verify static PDCurses VT library
-        run: test -s /ucrt64/lib/libpdcurses_vt.a
-
-      - name: Compile and link Windows executable
-        working-directory: src
+      - name: Summarize release assets
+        env:
+          SOURCE_FILE: ${{ steps.assets.outputs.source_file }}
+          WINDOWS_FILE: ${{ steps.assets.outputs.windows_file }}
         run: |
-          make PROGRAM=rogue34
-          test -f rogue34.exe
-          test -s windows/rogue-icon.win.o
-          # A PE resource section must be present for the Windows icon.
-          objdump -h rogue34.exe | grep -Eq '[[:space:]]\.rsrc[[:space:]]'
-          objdump -p rogue34.exe | grep 'DLL Name:' || true
-
-      - name: Smoke check score-file read-only behavior
-        working-directory: src
-        run: |
-          mkdir -p score-check
-          cd score-check
-          ../rogue34.exe -s > missing.out
-          test ! -e rogue34.scr
-          test ! -s missing.out
-          printf 'ROGUE34-SCORES-1\n100 1 2 0 546573746572\n' > rogue34.scr
-          ../rogue34.exe -s > existing.out
-          grep 'Tester' existing.out
-          # UTF-8 name encoded as hex in the platform-neutral score format.
-          printf 'ROGUE34-SCORES-1\n100 1 2 0 e5a4aae9838ef09f8d8e\n' > rogue34.scr
-          ../rogue34.exe -s > utf8.out
-          grep -F '太郎🍎' utf8.out
-          cp rogue34.scr before.scr
-          ../rogue34.exe -s > /dev/null
-          cmp before.scr rogue34.scr
-          printf 'invalid\n' > rogue34.scr
-          if ../rogue34.exe -s; then echo 'invalid score accepted' >&2; exit 1; fi
-          test "$(cat rogue34.scr)" = 'invalid'
-          printf 'invalid-save' > '破損🍎.save'
-          if ../rogue34.exe '破損🍎.save'; then echo 'invalid save accepted' >&2; exit 1; fi
-          test -f '破損🍎.save'
-
-      - name: Verify PROGRAM alias, original and Japanese builds, configured score names
-        working-directory: src
-        run: |
-          # Keep build-option tests separate from the default-score smoke above.
-          make PROGRAM=rogueqa original SAVEFILE=qa_save.save SCOREFILE=qa_score.scr FILEDIR=.
-          test -f rogueqa.exe
-          mkdir -p options-check
-          cd options-check
-          printf 'ROGUE34-SCORES-1\n100 1 2 0 546573746572\n' > qa_score.scr
-          ../rogueqa.exe -s > original.out
-          grep -F 'Top Ten Adventurers' original.out
-          grep -F Tester original.out
-          test ! -e rogue.scr
-          cd ..
-          make PROGRAM=rogueqa japanese SAVEFILE=qa_save.save SCOREFILE=qa_score.scr FILEDIR=.
-          cd options-check
-          ../rogueqa.exe -s > japanese.out
-          grep -F 'トップ10の冒険者' japanese.out
-          grep -F Tester japanese.out
-          test ! -e rogue.scr
-          cd ..
-          # Altering the target names rebuilds the embedded path settings.
-          make PROGRAM=rogueqa SAVEFILE=qa_new.save SCOREFILE=qa_new.scr FILEDIR=.
-          cd options-check
-          cp qa_score.scr qa_new.scr
-          ../rogueqa.exe -s > renamed.out
-          grep -F Tester renamed.out
-          test ! -e rogue.scr
-
-      - name: Create Windows distribution ZIP
-        working-directory: src
-        run: |
-          make dist.win
-          test -s rogue34_jec_windows.zip
-
-      - name: Validate ZIP members and embedded Windows executables
-        working-directory: src
-        run: |
-          archive=rogue34_jec_windows.zip
-          unzip -tq "$archive"
-          # One directory plus exactly eight files; no accidental build output.
-          count="$(unzip -Z1 "$archive" | wc -l | tr -d '[:space:]')"
-          test "$count" -eq 9
-          for member in \
-            'Rogue 3.4/' \
-            'Rogue 3.4/rogue34.exe' \
-            'Rogue 3.4/README_ja.txt' \
-            'Rogue 3.4/README_en.txt' \
-            'Rogue 3.4/rogue_ja.txt' \
-            'Rogue 3.4/rogue_ja.html' \
-            'Rogue 3.4/rogue_en.txt' \
-            'Rogue 3.4/rogue_en.html' \
-            'Rogue 3.4/LICENSE.txt'; do
-            unzip -Z1 "$archive" | grep -Fx -- "$member" > /dev/null
-          done
-          mkdir -p package-check
-          unzip -q "$archive" -d package-check
-          test ! -e 'package-check/Rogue 3.4/rogue34_original.exe'
-          for exe in 'package-check/Rogue 3.4/rogue34.exe'; do
-            test -s "$exe"
-            objdump -f "$exe" | grep -F 'pei-x86-64'
-            # Confirm the icon resource survived packaging.
-            objdump -h "$exe" | grep -Eq '[[:space:]]\.rsrc[[:space:]]'
-            # These must not require external MSYS2/PDCurses runtime DLLs.
-            if objdump -p "$exe" | grep -Ei \
-              'DLL Name:.*(pdcurses|msys-|libgcc|libwinpthread|libstdc)'; then
-              echo "Unexpected runtime import: $exe" >&2
-              exit 1
-            fi
-          done
-          test -s 'package-check/Rogue 3.4/README_ja.txt'
-          test -s 'package-check/Rogue 3.4/README_en.txt'
-          # Guides inside the Windows ZIP use Windows-specific command examples;
-          # the canonical source guides must remain unmodified.
-          for guide in rogue_ja.txt rogue_ja.html rogue_en.txt rogue_en.html; do
-            test -s "package-check/Rogue 3.4/$guide"
-            sed -f windows/guide_windows.sed "$guide" |
-              cmp - "package-check/Rogue 3.4/$guide"
-            if cmp -s "$guide" "package-check/Rogue 3.4/$guide"; then
-              echo "Windows guide was not adapted: $guide" >&2
-              exit 1
-            fi
-          done
-          for guide in rogue_ja.txt rogue_ja.html rogue_en.txt rogue_en.html; do
-            grep -Fq '.\rogue34.exe save_file' "package-check/Rogue 3.4/$guide"
-            grep -Fq '.\rogue34.exe -r' "package-check/Rogue 3.4/$guide"
-            grep -Fq 'rogue34.save' "package-check/Rogue 3.4/$guide"
-          done
-          grep -Fq '% rogue save_file' rogue_ja.txt
-          grep -Fq '% rogue save_file' rogue_en.txt
-          cmp 'package-check/Rogue 3.4/LICENSE.txt' ../LICENSE
-
-      - name: Smoke check packaged language selection and score filename
-        working-directory: src
-        run: |
-          mkdir -p package-check/smoke
-          cd package-check/smoke
-          printf 'ROGUE34-SCORES-1\n100 1 2 0 546573746572\n' > rogue34.scr
-          # Auto language responds to locale; ROGUEOPTS can override it.
-          env -u ROGUEOPTS LC_ALL=ja_JP.UTF-8 LANG=ja_JP.UTF-8 \
-            '../Rogue 3.4/rogue34.exe' -s > normal-ja.out
-          grep -F 'トップ10の冒険者' normal-ja.out
-          grep -F 'Tester' normal-ja.out
-          # The single packaged executable supports both languages.
-          env ROGUEOPTS=language=en LC_ALL=ja_JP.UTF-8 \
-            '../Rogue 3.4/rogue34.exe' -s > overridden-en.out
-          grep -F 'Top Ten Adventurers' overridden-en.out
-          env ROGUEOPTS=language=ja LC_ALL=en_US.UTF-8 \
-            '../Rogue 3.4/rogue34.exe' -s > overridden-ja.out
-          grep -F 'トップ10の冒険者' overridden-ja.out
-          test ! -e rogue.scr
-          test ! -e rogue34.save
-
-      - name: Upload Windows distribution ZIP
-        uses: actions/upload-artifact@v7
-        with:
-          path: src/rogue34_jec_windows.zip
-          archive: false
-          if-no-files-found: error
-          retention-days: 14
+          set -euo pipefail
+          {
+            echo '### Draft Release assets'
+            echo ''
+            echo 'Source tar.gz for Homebrew:'
+            echo '```text'
+            sha256sum "$SOURCE_FILE"
+            echo '```'
+            echo ''
+            echo 'Original Windows ZIP (no double compression):'
+            echo '```text'
+            sha256sum "$WINDOWS_FILE"
+            echo '```'
+            echo ''
+            echo 'Homebrew Formula is in the Actions artifacts.'
+            echo 'Publish the draft Release before updating homebrew-game.'
+          } >> "$GITHUB_STEP_SUMMARY"

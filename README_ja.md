@@ -204,5 +204,10 @@ Windows版は従来どおり `make dist.win` で配布ZIPを作成します。
 原典の配布アーカイブに含まれていた未使用の編集用スクリプト `:ctfix` は、
 ビルドに不要なため、本移植版の配布から除外しています。
 
-GitHub ActionsではmacOS/Linux/WindowsのビルドとWindows配布ZIPを検証し、
-`rogue34-windows-ucrt64` のアーティファクトとして提供します（Releaseへの自動公開は行いません）。
+GitHub ActionsではmacOS/Linux/WindowsのビルドとWindows配布ZIPを検証します。
+`vNNN` タグのpushではソースtar.gzとWindows配布ZIPを生成して、下書きReleaseを作成します。
+また、GitHubの **Actions → Prepare release → Run workflow** から新しいタグ名
+（例：`v004`）を入力すれば、ビルドと検証の成功後にタグと下書きReleaseを作成できます。
+**Test mode** は既存タグ名でも実行でき、タグやReleaseを作成・変更しません。
+同じソースtar.gzからSHA-256を計算したHomebrew用 `rogue34.rb` はActionsの
+成果物として取得できます。Homebrewの更新は、下書きReleaseを公開した後に別途行います。

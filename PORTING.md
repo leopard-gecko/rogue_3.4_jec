@@ -24,7 +24,10 @@
 | `src/jec/game_text.[ch]` | 日本語訳語、カタカナの巻き物名と色名 |
 | `src/Makefile`・`src/Makefile.win` | macOS / Linux・Windows用ビルド、削除、Windows配布ZIP
 | `src/Makefile.sources` | 全OS共通のゲーム本体ソース一覧（オブジェクト構成の重複を排除） |
-| `.github/workflows/build.yml` | macOS / Linux のビルド成果物とWindowsネイティブビルド・配布ZIPの確認 |
+| `.github/workflows/build.yml` | push/PR/手動CI、タグpush時の下書きRelease作成 |
+| `.github/workflows/build-core.yml` | macOS / Linux・Windowsの共通ビルドと配布用成果物の検証 |
+| `.github/workflows/prepare-release.yml` | GitHub Web操作によるタグ作成・下書きRelease準備、テストモード |
+| `scripts/`・`homebrew/templates/` | 追跡済みソースの配布tar.gz・SHA-256付きHomebrew Formulaの生成 |
 | `README.md`・`README_ja.md` | 独立した日英の利用者向け説明 |
 | `PORTING.md` | この技術資料（旧段階別文書を統合） |
 | `LICENSE` | ライセンス |

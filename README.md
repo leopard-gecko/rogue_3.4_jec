@@ -199,5 +199,11 @@ The current defaults are:
 The original archive's unused `:ctfix` editor script is omitted from this
 port distribution; it is not part of the build.
 
-GitHub Actions builds macOS/Linux/Windows versions and validates the Windows ZIP,
-available as the `rogue34-windows-ucrt64` artifact. It does not publish GitHub Releases.
+GitHub Actions builds macOS/Linux/Windows versions and validates the Windows ZIP.
+Tags `vNNN` build a source tar.gz and Windows ZIP and create a draft GitHub Release.
+The **Actions → Prepare release → Run workflow** screen can instead prepare a
+new tag and draft Release from the selected commit; enter the new `vNNN` tag.
+The optional **Test mode** performs the build and checks without creating a
+tag or Release (even for an existing tag). A matching Homebrew `rogue34.rb`
+Formula is generated as an Actions artifact. Publish the draft Release before
+copying this Formula to `homebrew-game`; this workflow never updates the tap.
