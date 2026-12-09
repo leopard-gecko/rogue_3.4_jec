@@ -121,26 +121,35 @@ jobs:
         with:
           name: rogue_3.4_jec-src.tar.gz
           path: release/source
+          skip-decompress: true
 
       - name: Download original Windows ZIP built this run
         uses: actions/download-artifact@v8
         with:
           name: rogue34_jec_windows.zip
           path: release/windows
+          skip-decompress: true
 
       - name: Validate exact release assets
         id: assets
         run: |
           set -euo pipefail
           shopt -s nullglob
-          sources=(release/source/*.tar.gz)
-          windows=(release/windows/*.zip)
-          if (( ${#sources[@]} != 1 || ${#windows[@]} != 1 )); then
+          # Direct-uploaded artifacts are raw files; the downloaded filename
+          # may be 'artifact' instead of the original source/ZIP filename.
+          # Keep both inputs unextracted, then stage with fixed names.
+          sources=(release/source/*)
+          windows=(release/windows/*)
+          if (( ${#sources[@]} != 1 || ${#windows[@]} != 1 )) ||
+             [[ ! -f "${sources[0]:-}" || ! -f "${windows[0]:-}" ]]; then
             echo 'Expected exactly one original source tar.gz and one original Windows ZIP.' >&2
             exit 1
           fi
-          source_file="${sources[0]}"
-          windows_file="${windows[0]}"
+          mkdir -p release/assets
+          source_file=release/assets/rogue_3.4_jec-src.tar.gz
+          windows_file=release/assets/rogue34_jec_windows.zip
+          mv -- "${sources[0]}" "$source_file"
+          mv -- "${windows[0]}" "$windows_file"
           [[ "$(basename "$source_file")" == "rogue_3.4_jec-src.tar.gz" ]] || exit 1
           [[ "$(basename "$windows_file")" == 'rogue34_jec_windows.zip' ]] || exit 1
           contents=$(tar -tzf "$source_file")
