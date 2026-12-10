@@ -64,10 +64,8 @@ static const char *const rip_ja[] = {
 };
 
 
-/* Keep epitaphs between the stone's two sloping sides.  The centre
- * moves by one column on each of the upper rows.  Coordinates are
- * terminal cells, never UTF-8 byte positions.  In particular, do not
- * overwrite a wall cell when a Japanese name or monster is long. */
+/* Retain the original stone's blank interior, including its sloping
+ * upper rows.  The epitaph itself may overlap the border, as in Rogue 3.4. */
 static void
 grave_bounds(int row, int *left, int *right)
 {
@@ -80,24 +78,26 @@ grave_bounds(int row, int *left, int *right)
     }
 }
 
-/* The displayed text is truncated only at complete UTF-8 grapheme
- * boundaries.  Never change whoami or the full killer name used by
- * scores or game state. */
+/* Match the original 3.4 centering rule, which uses column 28 and
+ * never abbreviates the inscription to fit the stone.  Count Unicode
+ * terminal cells in place of strlen() bytes.  Long names may overwrite
+ * the outline just as in the original; the player's full name remains
+ * unchanged for scores and saved games.  Avoid an invalid negative move
+ * when a ROGUEOPTS name is wider than the original expected. */
 static void
 grave_text(int row, const char *text)
 {
     int left, right, width, col, i;
-    char clipped[80];
 
     grave_bounds(row, &left, &right);
     width = right - left + 1;
-    rogue_text_copy(clipped, sizeof clipped, text,
-                    sizeof clipped - 1, width);
-    col = left + (width - rogue_text_width(clipped)) / 2;
+    col = 28 - ((rogue_text_width(text) + 1) / 2);
+    if (col < 0)
+        col = 0;
     move(row, left);
     for (i = 0; i < width; ++i)
         addch(' ');
-    mvaddstr(row, col, clipped);
+    mvaddstr(row, col, text);
 }
 
 /*
