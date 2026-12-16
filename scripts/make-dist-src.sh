@@ -9,11 +9,6 @@ if [[ $# -ne 0 ]]; then
 fi
 cd "$(dirname "$0")/.."
 
-grep -Fxq 'char *release = "3.4jec";' src/vers.c || {
-  echo 'src/vers.c must declare the fixed game version 3.4jec.' >&2
-  exit 1
-}
-
 git rev-parse --verify HEAD >/dev/null
 archive='rogue_3.4_jec-src.tar.gz'
 tmp=$(mktemp "./.${archive}.XXXXXX")

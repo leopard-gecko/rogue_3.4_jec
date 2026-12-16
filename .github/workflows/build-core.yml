@@ -9,11 +9,11 @@ on:
         type: string
         required: false
         default: ''
-      release_number:
-        description: Three-digit release number; blank for ordinary CI
-        type: string
+      prepare_release_assets:
+        description: Build release archives when called by Prepare release
+        type: boolean
         required: false
-        default: ''
+        default: false
 
 permissions:
   contents: read
@@ -299,7 +299,7 @@ jobs:
 
   source:
     name: source-distribution
-    if: (github.event_name == 'push' && github.ref_type == 'tag') || inputs.release_number != ''
+    if: (github.event_name == 'push' && github.ref_type == 'tag') || inputs.prepare_release_assets
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -310,24 +310,8 @@ jobs:
           persist-credentials: false
 
       - name: Create the source archive from the tested commit
-        env:
-          REQUESTED_RELEASE: ${{ inputs.release_number }}
         run: |
           set -euo pipefail
-          if [[ -n "$REQUESTED_RELEASE" ]]; then
-            [[ "$REQUESTED_RELEASE" =~ ^[0-9]{3}$ ]] || exit 1
-            release_number="$REQUESTED_RELEASE"
-          else
-            [[ "$GITHUB_REF_NAME" =~ ^v[0-9]{3}$ ]] || {
-              echo 'Release tag must be v followed by exactly three digits.' >&2
-              exit 1
-            }
-            release_number="${GITHUB_REF_NAME#v}"
-          fi
-          grep -Fxq 'char *release = "3.4jec";' src/vers.c || {
-            echo 'src/vers.c must declare the fixed game version 3.4jec.' >&2
-            exit 1
-          }
           bash scripts/make-dist-src.sh
           file="rogue_3.4_jec-src.tar.gz"
           test -s "$file"

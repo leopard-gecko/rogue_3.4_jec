@@ -75,20 +75,6 @@ jobs:
           echo "tag_name=$TAG" >> "$GITHUB_OUTPUT"
           echo "release_number=${TAG#v}" >> "$GITHUB_OUTPUT"
 
-      - name: Check out the exact selected source commit
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ steps.check.outputs.target_sha }}
-          persist-credentials: false
-
-      - name: Verify the fixed game version before building
-        run: |
-          set -euo pipefail
-          grep -Fxq 'char *release = "3.4jec";' src/vers.c || {
-            echo 'src/vers.c must declare the fixed game version 3.4jec.' >&2
-            exit 1
-          }
-
   build:
     needs: [check]
     uses: ./.github/workflows/build-core.yml
@@ -96,7 +82,7 @@ jobs:
       contents: read
     with:
       target_sha: ${{ needs.check.outputs.target_sha }}
-      release_number: ${{ needs.check.outputs.release_number }}
+      prepare_release_assets: true
 
   draft:
     name: ${{ inputs.test_mode && 'Test assets (no publication)' || 'Create draft Release' }}

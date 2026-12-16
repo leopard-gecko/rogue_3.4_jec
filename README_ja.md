@@ -1,27 +1,13 @@
-# Rogue 3.4 JEC — macOS / Linux / Windows 移植版
+# Rogue 3.4 JEC
 
-**Rogue 3.4 JEC**
+Rogue 3.4 JECは、1981年のBerkeley版Rogue 3.4を現代のmacOS・Linux・Windowsで
+遊べるように移植し、日本語・英語の表示に対応したものです。
 
-本プロジェクトは、1981年のBerkeley版Rogue 3.4を復元したソースコードを、現代のC11コンパイラと端末環境で動作するように移植したものです。
+[RogueForgeによるRogue 3.4の再構築ソース](https://github.com/rogueforge/rogue3.4)を
+基準としています。この再構築ソースは当時の資料をもとに復元されたもので、
+1981年当時のオリジナルソースそのものではありません。
 
 [English README](README.md)
-
-## 基準としたソースコード
-
-本移植版は、Michael Toy、Kenneth Arnold、Glenn Wichmanの3氏が
-1981年に開発したRogue 3.4を再構成したソースコード
-（[rogueforge/rogue3.4](https://github.com/rogueforge/rogue3.4)）を
-基準としています。
-
-この再構成ソースは、当時の実行ファイルなどを基に復元されたもので、
-1981年当時のオリジナルソースそのものではありません。復元プロジェクトの
-READMEによると、修正した2.8BSDのツールチェーンでビルドすると、
-CSRG Archive CD-ROM Disc 1の `2.8/usr/bin.v7/ucb/rogue` に
-収録された実行ファイルとバイト単位で一致します
-（MD5: `88f791623b2a684d2555891c0f5b6735`）。
-
-同梱の `rogue.6` と `rogue.cat` は4.1BSD版をもとに、JEC版の起動方法と
-セーブファイルの扱いに合わせて最小限の修正を加えたものです。
 
 ## ビルド方法
 
@@ -115,8 +101,7 @@ make dist.win
 
 生成される `rogue34_jec_windows.zip` には、`Rogue 3.4/` 以下に
 `rogue34.exe`、日英README、日英案内書（各TXT・HTML）、
-`LICENSE.txt` が収録されます。配布時には実行ファイルのDLL依存を検査します。
-Windows版はUTF-8のファイル名と80×24の表示に対応し、
+`LICENSE.txt` が収録されます。Windows版はUTF-8のファイル名と80×24の表示に対応し、
 ダブルクリック起動時は標準セーブが存在する場合に再開メニューを表示します。
 
 ### ビルド時のプログラム名・保存先の指定
@@ -133,7 +118,7 @@ make PROGRAM=rogue34 FILEDIR='~/Documents'
 保存先の既定値はゲーム起動時のカレントディレクトリです。`FILEDIR` はセーブ・スコア共通の
 保存先を指定し、`SAVEDIR` と `SCOREDIR` で個別に上書きできます。`~/` は実行ユーザーの
 ホームを指します。指定するディレクトリは事前に作成してください。
-セーブファイル名は実行時にも変更でき、セーブパス全体の上限は511バイトです。
+セーブファイル名は実行時にも変更できます。
 
 ### インストール（macOS / Linux / Raspberry Pi OS）
 
@@ -148,7 +133,6 @@ man rogue34
 既定のインストール名は `rogue34` です。`make install PROG=名前` または
 `make install PROGRAM=名前` で変更できます。インストール先は `PREFIX`
 （既定 `/usr/local`）、`BINDIR`、`MANDIR`、`DOCDIR`、`DESTDIR` で指定できます。
-`rogue.6` はman6、整形済みの `rogue.cat` はcat6へ収録します。
 
 アンインストールは `sudo make uninstall` です（インストール時に指定した変数は
 同じ値を指定してください）。セーブ・スコアファイルは削除しません。
@@ -183,34 +167,8 @@ Windows版は従来どおり `make dist.win` で配布ZIPを作成します。
 | 一時停止と再開 | `Ctrl-Z`、続いてシェルで `fg` |
 | 対話シェルを開く | `!`、`exit` でゲームに戻る |
 
-既定の保存先と形式は以下のとおりです。
+既定の保存先は以下のとおりです。
 
 - セーブファイル：`./rogue.save`（起動時のカレントディレクトリ）
 - スコアファイル：`./rogue.scr`（起動時のカレントディレクトリ、隠しファイルではありません）
-- セーブ形式：`R34SAV02`
-- スコアは専用のロックファイルを作らず、スコアファイル自体を排他制御します。
 - 正常に再開すると、セーブファイル名と更新日時を表示し、使用したセーブファイルを削除します。
-- スコアファイルがまだない場合、`-s` では順位表の見出しを表示しません。
-- オプション画面では、日英とも項目名に `("terse")` のような設定キーを併記しません。
-
-## 配布内容と関連文書
-
-- `src/`：ゲームのソースコード、`Makefile`、JEC版に合わせたマニュアルページ、日英案内書（HTML・TXT・MD）
-- `PORTING.md`：移植の技術的な経緯、原典とのゲームルールの相違、
-  日本語化・Unicode・セーブ形式・保存先設定に関する保守資料
-- `LICENSE`：再配布条件
-
-`make clean` でオブジェクトファイルと、指定した `PROG` の実行ファイルを削除できます。
-原典の配布アーカイブに含まれていた未使用の編集用スクリプト `:ctfix` は、
-ビルドに不要なため、本移植版の配布から除外しています。
-
-GitHub ActionsではmacOS/Linux/WindowsのビルドとWindows配布ZIPを検証します。
-ソースの配布名は `rogue_3.4_jec-src.tar.gz`、Windows配布名は
-`rogue34_jec_windows.zip` に固定されています。ゲーム本体のバージョンは
-`3.4jec` とし、配布番号はGitHubタグ `vNNN` とHomebrew Formulaで管理します。
-`vNNN` タグのpushではソースtar.gzとWindows配布ZIPを生成して、下書きReleaseを作成します。
-また、GitHubの **Actions → Prepare release → Run workflow** から新しいタグ名
-（例：`v004`）を入力すれば、ビルドと検証の成功後にタグと下書きReleaseを作成できます。
-**Test mode** は既存タグ名でも実行でき、タグやReleaseを作成・変更しません。
-同じソースtar.gzからSHA-256を計算したHomebrew用 `rogue34.rb` はActionsの
-成果物として取得できます。Homebrewの更新は、下書きReleaseを公開した後に別途行います。
