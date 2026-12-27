@@ -2,6 +2,8 @@ name: Build Rogue 3.4
 
 on:
   push:
+    branches: ['**']
+    tags: ['v[0-9][0-9][0-9]']
   pull_request:
   workflow_dispatch:
 
@@ -11,133 +13,17 @@ permissions:
 jobs:
   build:
     uses: ./.github/workflows/build-core.yml
-    permissions:
-      contents: read
+    with:
+      release_assets: ${{ github.event_name == 'push' && github.ref_type == 'tag' }}
 
   release:
-    name: Create draft Release from tag
     if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: [build]
-    runs-on: ubuntu-24.04
+    needs: build
+    uses: ./.github/workflows/release-core.yml
     permissions:
       contents: write
-    concurrency:
-      group: rogue34-release-${{ github.ref_name }}
-      cancel-in-progress: false
-    env:
-      GH_REPO: ${{ github.repository }}
-    steps:
-      - name: Check out the tagged source for the Formula template
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-
-      - name: Download original source tarball
-        uses: actions/download-artifact@v8
-        with:
-          name: rogue_3.4_jec-src.tar.gz
-          path: release/source
-          skip-decompress: true
-
-      - name: Download original Windows ZIP
-        uses: actions/download-artifact@v8
-        with:
-          name: rogue34_jec_windows.zip
-          path: release/windows
-          skip-decompress: true
-
-      - name: Verify exact release assets
-        id: assets
-        env:
-          TAG: ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
-          [[ "$TAG" =~ ^v[0-9]{3}$ ]] || {
-            echo 'Release tag must be v followed by exactly three digits.' >&2
-            exit 1
-          }
-          number="${TAG#v}"
-          shopt -s nullglob
-          # Direct-uploaded artifacts are raw files; the downloaded filename
-          # may be 'artifact' instead of the original source/ZIP filename.
-          # Keep both inputs unextracted, then stage with fixed names.
-          sources=(release/source/*)
-          windows=(release/windows/*)
-          if (( ${#sources[@]} != 1 || ${#windows[@]} != 1 )) ||
-             [[ ! -f "${sources[0]:-}" || ! -f "${windows[0]:-}" ]]; then
-            echo 'Expected exactly one source tar.gz and one original Windows ZIP.' >&2
-            exit 1
-          fi
-          mkdir -p release/assets
-          source_file=release/assets/rogue_3.4_jec-src.tar.gz
-          windows_file=release/assets/rogue34_jec_windows.zip
-          mv -- "${sources[0]}" "$source_file"
-          mv -- "${windows[0]}" "$windows_file"
-          [[ "$(basename "$source_file")" == "rogue_3.4_jec-src.tar.gz" ]] || exit 1
-          [[ "$(basename "$windows_file")" == 'rogue34_jec_windows.zip' ]] || exit 1
-          tar -tzf "$source_file" > /dev/null
-          unzip -tq "$windows_file" > /dev/null
-          unzip -Z -1 "$windows_file" | grep -Fx 'Rogue 3.4/rogue34.exe' > /dev/null
-          echo "source_file=$source_file" >> "$GITHUB_OUTPUT"
-          echo "windows_file=$windows_file" >> "$GITHUB_OUTPUT"
-          echo "release_number=$number" >> "$GITHUB_OUTPUT"
-
-      - name: Generate and validate Homebrew Formula
-        env:
-          TAG: ${{ github.ref_name }}
-          SOURCE_FILE: ${{ steps.assets.outputs.source_file }}
-        run: |
-          set -euo pipefail
-          python3 scripts/generate-homebrew-formulas.py \
-            --tag "$TAG" --source "$SOURCE_FILE" --output-dir homebrew-formulas
-          ruby -c homebrew-formulas/rogue34.rb
-
-      - name: Create draft Release if none exists
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
-          SOURCE_FILE: ${{ steps.assets.outputs.source_file }}
-          WINDOWS_FILE: ${{ steps.assets.outputs.windows_file }}
-          RELEASE_NUMBER: ${{ steps.assets.outputs.release_number }}
-        run: |
-          set -euo pipefail
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            echo "Release $TAG already exists; leaving it untouched."
-            exit 0
-          fi
-          gh release create "$TAG" "$SOURCE_FILE" "$WINDOWS_FILE" \
-            --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
-            --title "Rogue 3.4 JEC $RELEASE_NUMBER" \
-            --notes "Rogue 3.4 JEC $RELEASE_NUMBER source and Windows distribution."
-
-      - name: Upload Homebrew Formula as Actions artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: homebrew-formula-${{ github.ref_name }}
-          path: homebrew-formulas/
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Summarize release assets
-        env:
-          SOURCE_FILE: ${{ steps.assets.outputs.source_file }}
-          WINDOWS_FILE: ${{ steps.assets.outputs.windows_file }}
-        run: |
-          set -euo pipefail
-          {
-            echo '### Draft Release assets'
-            echo ''
-            echo 'Source tar.gz for Homebrew:'
-            echo '```text'
-            sha256sum "$SOURCE_FILE"
-            echo '```'
-            echo ''
-            echo 'Original Windows ZIP (no double compression):'
-            echo '```text'
-            sha256sum "$WINDOWS_FILE"
-            echo '```'
-            echo ''
-            echo 'Homebrew Formula is in the Actions artifacts.'
-            echo 'Publish the draft Release before updating homebrew-game.'
-          } >> "$GITHUB_STEP_SUMMARY"
+    with:
+      tag_name: ${{ github.ref_name }}
+      target_sha: ${{ github.sha }}
+      create_tag: false
+      test_mode: false

@@ -1,25 +1,23 @@
 name: Build Rogue 3.4 JEC (shared jobs)
 
-# Reused by ordinary CI/tag pushes and by Prepare release.
 on:
   workflow_call:
     inputs:
       target_sha:
-        description: Exact commit to build; blank uses the triggering commit
+        description: Exact commit to build; blank uses the triggering revision
         type: string
-        required: false
         default: ''
-      prepare_release_assets:
-        description: Build release archives when called by Prepare release
+      release_assets:
+        description: Build release archives instead of the validation builds
         type: boolean
-        required: false
         default: false
 
 permissions:
   contents: read
 
 jobs:
-  build:
+  unix:
+    if: ${{ !inputs.release_assets }}
     name: ${{ matrix.target }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
@@ -84,19 +82,24 @@ jobs:
           test ! -e "$stage/usr/local/bin/rogue34qa"
           test -f "$stage/var/lib/rogue34qa/rogue34qa.save"
 
-      - name: Package executable and documentation
+      - name: Build original and Japanese defaults
+        working-directory: src
         run: |
-          mkdir -p dist
-          cp src/rogue dist/rogue
-          cp README.md LICENSE dist/
-          tar -czf "rogue34-${{ matrix.target }}.tar.gz" -C dist .
+          set -euo pipefail
+          mkdir -p ../validation
+          cp rogue ../validation/rogue
+          make original
+          test -x rogue
+          cp rogue ../validation/rogue-original
+          make japanese
+          test -x rogue
+          cp rogue ../validation/rogue-japanese
 
-      - name: Upload build artifact
+      - name: Upload validation executables
         uses: actions/upload-artifact@v7
         with:
           name: rogue34-${{ matrix.target }}
-          path: rogue34-${{ matrix.target }}.tar.gz
-          archive: false
+          path: validation/
           if-no-files-found: error
           retention-days: 14
 
@@ -138,6 +141,7 @@ jobs:
         run: test -s /ucrt64/lib/libpdcurses_vt.a
 
       - name: Compile and link Windows executable
+        if: ${{ !inputs.release_assets }}
         working-directory: src
         run: |
           make PROGRAM=rogue34
@@ -148,6 +152,7 @@ jobs:
           objdump -p rogue34.exe | grep 'DLL Name:' || true
 
       - name: Smoke check score-file read-only behavior
+        if: ${{ !inputs.release_assets }}
         working-directory: src
         run: |
           mkdir -p score-check
@@ -173,6 +178,7 @@ jobs:
           test -f '破損🍎.save'
 
       - name: Verify PROGRAM alias, original and Japanese builds, configured score names
+        if: ${{ !inputs.release_assets }}
         working-directory: src
         run: |
           # Keep build-option tests separate from the default-score smoke above.
@@ -202,12 +208,14 @@ jobs:
           test ! -e rogue.scr
 
       - name: Create Windows distribution ZIP
+        if: inputs.release_assets
         working-directory: src
         run: |
           make dist.win
           test -s rogue34_jec_windows.zip
 
       - name: Validate ZIP members and embedded Windows executables
+        if: inputs.release_assets
         working-directory: src
         run: |
           archive=rogue34_jec_windows.zip
@@ -265,6 +273,7 @@ jobs:
           cmp 'package-check/Rogue 3.4/LICENSE.txt' ../LICENSE
 
       - name: Smoke check packaged language selection and score filename
+        if: inputs.release_assets
         working-directory: src
         run: |
           mkdir -p package-check/smoke
@@ -285,21 +294,43 @@ jobs:
           test ! -e rogue.scr
           test ! -e rogue34.save
 
-      # upload-artifact@v7 with archive:false uses the actual filename as
-      # the artifact name, ignoring 'name'.  One raw ZIP serves both CI
-      # downloads and GitHub Releases, avoiding 409 conflicts and double ZIPs.
-      - name: Upload Windows ZIP for CI and Release
+      - name: Stage Windows validation executables
+        if: ${{ !inputs.release_assets }}
+        working-directory: src
+        run: |
+          set -euo pipefail
+          mkdir -p validation
+          test -s rogue34.exe
+          cp rogue34.exe validation/rogue34.exe
+          make PROGRAM=rogue34-original original
+          test -s rogue34-original.exe
+          cp rogue34-original.exe validation/
+          make PROGRAM=rogue34-japanese japanese
+          test -s rogue34-japanese.exe
+          cp rogue34-japanese.exe validation/
+
+      - name: Upload Windows validation executables
+        if: ${{ !inputs.release_assets }}
         uses: actions/upload-artifact@v7
         with:
-          name: rogue34_jec_windows.zip
-          path: src/rogue34_jec_windows.zip
-          archive: false
+          name: rogue34-windows-ucrt64
+          path: src/validation/
           if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload original Windows release ZIP
+        if: inputs.release_assets
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-windows-zip
+          path: src/rogue34_jec_windows.zip
+          if-no-files-found: error
+          compression-level: 0
           retention-days: 14
 
   source:
     name: source-distribution
-    if: (github.event_name == 'push' && github.ref_type == 'tag') || inputs.prepare_release_assets
+    if: inputs.release_assets
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -320,6 +351,7 @@ jobs:
             .github/workflows/build.yml \
             .github/workflows/build-core.yml \
             .github/workflows/prepare-release.yml \
+            .github/workflows/release-core.yml \
             scripts/make-dist-src.sh \
             scripts/generate-homebrew-formulas.py \
             homebrew/templates/rogue34.rb.in \
@@ -332,12 +364,11 @@ jobs:
           done
           sha256sum "$file"
 
-      # Direct uploads also use the actual filename as the artifact name.
-      - name: Upload original source tarball
+      - name: Upload source archive for release
         uses: actions/upload-artifact@v7
         with:
-          name: rogue_3.4_jec-src.tar.gz
+          name: release-source-tarball
           path: rogue_3.4_jec-src.tar.gz
-          archive: false
           if-no-files-found: error
+          compression-level: 0
           retention-days: 14

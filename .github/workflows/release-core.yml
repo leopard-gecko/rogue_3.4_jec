@@ -1,0 +1,180 @@
+name: Draft release (shared jobs)
+
+on:
+  workflow_call:
+    inputs:
+      tag_name:
+        type: string
+        required: true
+      target_sha:
+        type: string
+        required: true
+      create_tag:
+        type: boolean
+        required: true
+      test_mode:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  assets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out source for Formula generation
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.target_sha }}
+          persist-credentials: false
+
+      # These are conventional ZIP-wrapped Actions artifacts. Download v8
+      # extracts the wrapper, restoring the original tar.gz and Windows ZIP.
+      - name: Download original source tarball
+        uses: actions/download-artifact@v8
+        with:
+          name: release-source-tarball
+          path: release/source
+
+      - name: Download original Windows ZIP
+        uses: actions/download-artifact@v8
+        with:
+          name: release-windows-zip
+          path: release/windows
+
+      - name: Verify release assets and record checksums
+        run: |
+          set -euo pipefail
+          source_file=release/source/rogue_3.4_jec-src.tar.gz
+          windows_file=release/windows/rogue34_jec_windows.zip
+          test -s "$source_file"
+          test -s "$windows_file"
+          tar -tzf "$source_file" > /dev/null
+          unzip -tq "$windows_file"
+          unzip -Z1 "$windows_file" | grep -Fx 'Rogue 3.4/rogue34.exe' > /dev/null
+          contents=$(tar -tzf "$source_file")
+          for item in \
+            .github/workflows/build.yml \
+            .github/workflows/build-core.yml \
+            .github/workflows/prepare-release.yml \
+            .github/workflows/release-core.yml \
+            scripts/make-dist-src.sh \
+            scripts/generate-homebrew-formulas.py \
+            homebrew/templates/rogue34.rb.in \
+            src/Makefile \
+            src/Makefile.win; do
+            grep -Fxq "rogue_3.4_jec/$item" <<< "$contents" || {
+              echo "Source archive is missing $item." >&2
+              exit 1
+            }
+          done
+          sha256sum "$source_file" "$windows_file" | tee checksums.txt
+          {
+            if [[ "${{ inputs.test_mode }}" == true ]]; then
+              echo '### Test completed: no tag or Release created'
+            else
+              echo '### Verified release assets'
+            fi
+            echo '```text'
+            cat checksums.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Generate Homebrew Formula
+        env:
+          TAG: ${{ inputs.tag_name }}
+        run: |
+          set -euo pipefail
+          python3 scripts/generate-homebrew-formulas.py \
+            --tag "$TAG" --source release/source/rogue_3.4_jec-src.tar.gz \
+            --output-dir homebrew-formulas
+          ruby -c homebrew-formulas/rogue34.rb
+
+      - name: Upload Homebrew Formula as an Actions artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: homebrew-formula-${{ inputs.test_mode && 'test-' || '' }}${{ inputs.tag_name }}
+          path: homebrew-formulas/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Explain Formula publication
+        env:
+          TEST_MODE: ${{ inputs.test_mode }}
+        run: |
+          if [[ "$TEST_MODE" == true ]]; then
+            echo 'Formula is PREVIEW ONLY; do not publish it to homebrew-game.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'Publish the draft Release before updating homebrew-game.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  publish:
+    if: ${{ !inputs.test_mode }}
+    needs: assets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    concurrency:
+      group: rogue34-release-${{ inputs.tag_name }}
+      cancel-in-progress: false
+    # Do not check out untrusted source in a job with contents: write.
+    steps:
+      - name: Download original source tarball
+        uses: actions/download-artifact@v8
+        with:
+          name: release-source-tarball
+          path: release/source
+
+      - name: Download original Windows ZIP
+        uses: actions/download-artifact@v8
+        with:
+          name: release-windows-zip
+          path: release/windows
+
+      - name: Create draft Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag_name }}
+          TARGET_SHA: ${{ inputs.target_sha }}
+          CREATE_TAG: ${{ inputs.create_tag }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]{3}$ ]] || exit 1
+          [[ "$TARGET_SHA" =~ ^[0-9a-fA-F]{40}$ ]] || exit 1
+          target=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TARGET_SHA" --jq '.sha')
+          test -s release/source/rogue_3.4_jec-src.tar.gz
+          test -s release/windows/rogue34_jec_windows.zip
+          tar -tzf release/source/rogue_3.4_jec-src.tar.gz >/dev/null
+          unzip -tq release/windows/rogue34_jec_windows.zip
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $TAG exists; leaving it untouched." >&2
+            exit 1
+          fi
+          if [[ "$CREATE_TAG" == true ]]; then
+            refs=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG" --jq '.[].ref')
+            if grep -Fxq "refs/tags/$TAG" <<< "$refs"; then
+              echo "Tag $TAG already exists; leaving it untouched." >&2
+              exit 1
+            fi
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+              -f "ref=refs/tags/$TAG" -f "sha=$target" >/dev/null
+          fi
+          obj=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq '.object | [.type, .sha] | @tsv')
+          read -r type sha <<< "$obj"
+          while [[ "$type" == tag ]]; do
+            obj=$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$sha" --jq '.object | [.type, .sha] | @tsv')
+            read -r type sha <<< "$obj"
+          done
+          [[ "$type" == commit && "$sha" == "$target" ]] || {
+            echo 'Tag does not point to the selected commit.' >&2
+            exit 1
+          }
+          gh release create "$TAG" \
+            release/source/rogue_3.4_jec-src.tar.gz \
+            release/windows/rogue34_jec_windows.zip \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+            --title "Rogue 3.4 JEC ${TAG#v}" \
+            --notes "Rogue 3.4 JEC ${TAG#v} source and Windows distribution."
