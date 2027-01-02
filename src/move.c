@@ -330,7 +330,7 @@ trap_at(int y, int x)
 	    break;
     if (i == ntraps)
     {
-        debug(JSTR("%d,%d のわなが配列にない", "Trap at %d,%d not in array"), y, x);
+        debug(JSTR("%d,%d のわなが配列にない。", "Trap at %d,%d not in array"), y, x);
         return -1;
     }
     return i;
